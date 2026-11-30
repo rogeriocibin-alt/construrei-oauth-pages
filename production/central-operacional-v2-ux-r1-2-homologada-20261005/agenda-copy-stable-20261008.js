@@ -19,7 +19,7 @@ function syncSession(){
  return now;
 }
 function live(id,token){return token===syncSession()&&!!item(id)}
-function cacheKey(id){const x=item(id);return x?JSON.stringify([id,x.starts_at,x.ends_at,x.case,x.title,x.description,x.location,x.team]):''}
+function cacheKey(id){const x=item(id);return x?JSON.stringify([id,x.starts_at,x.ends_at,x.case,x.type,x.title,x.description,x.location,x.team]):''}
 function cached(id){const c=CACHE.get(id);return c&&c.key===cacheKey(id)&&Date.now()-c.at<120000?c.data:null}
 const q=(s,r=document)=>r.querySelector(s),qa=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
