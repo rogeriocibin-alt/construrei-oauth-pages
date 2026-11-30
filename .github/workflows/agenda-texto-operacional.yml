@@ -1,0 +1,17 @@
+name: Verificar texto operacional da Agenda
+on:
+  pull_request:
+    paths:
+      - 'production/central-operacional-v2-ux-r1-2-homologada-20261005/**'
+      - 'tests/agenda-texto-operacional.test.cjs'
+      - '.github/workflows/agenda-texto-operacional.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  agenda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tests/agenda-texto-operacional.test.cjs
