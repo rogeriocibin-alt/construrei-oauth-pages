@@ -24,7 +24,8 @@ function cached(id){const c=CACHE.get(id);return c&&c.key===cacheKey(id)&&Date.n
 const q=(s,r=document)=>r.querySelector(s),qa=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const items=()=>{const a=window.CR_NATIVE_CLEAN?.state?.agenda;return ((session()&&a?.authenticated)||(!session()&&a?.publicOperational))&&Array.isArray(a.items)?a.items:[]};
-const item=id=>items().find(x=>String(x.id||'')===String(id))||null;
+const eventId=x=>String(x.id||x.case||[x.starts_at,x.title||'Compromisso'].join('|'));
+const item=id=>items().find(x=>eventId(x)===String(id))||null;
 const row=id=>qa('.cr-agenda-row').find(x=>String(x.dataset.crAgendaId||'')===String(id))||null;
 const host=id=>{const a=row(id);return a?q('.cr-agenda-detail',a):null};
 const button=id=>{const a=row(id);return a?q('[data-cr-agenda-expand]',a):null};
@@ -59,11 +60,26 @@ function setOpen(id,on){
  a.classList.toggle('cr-agenda-open',on);d.hidden=!on;b.textContent=on?'Ocultar':'Expandir';
  on?OPEN.add(id):OPEN.delete(id);
 }
+// Compromissos sem orçamento são eventos válidos, não falhas de consulta.
+function calendarText(it,warning=''){
+ const fmt=(v,options)=>{if(!v)return 'Não informado';const dt=new Date(v);return Number.isFinite(dt.getTime())?new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',...options}).format(dt):'Não informado'};
+ const clean=v=>String(v??'').replace(/<br\s*\/?\s*>/gi,'\n').replace(/<\/(?:p|div|li)>/gi,'\n').replace(/<\/?(?:p|div|li|b|strong|i|em|span|ul|ol)(?:\s[^>]*)?>/gi,'').replace(/&nbsp;/gi,' ').trim();
+ const type=clean(it.type)||'COMPROMISSO',title=clean(it.title)||'Compromisso',flow=clean(it.case);
+ const team=Array.isArray(it.team)?it.team.map(clean).filter(Boolean).join(' + '):clean(it.team);
+ const desc=clean(it.description),loc=clean(it.location);
+ const lines=['📋 CONSTRU-REI | AGENDA OPERACIONAL','','🔧 TIPO: '+type,'📝 COMPROMISSO: '+title];
+ if(flow)lines.push('📝 FLUXO: '+flow);
+ lines.push('📅 DATA: '+fmt(it.starts_at,{dateStyle:'short'}),'🕒 INÍCIO: '+fmt(it.starts_at,{timeStyle:'short'}),'🕒 TÉRMINO: '+fmt(it.ends_at,{timeStyle:'short'}),'👷 EQUIPE: '+(team||'Não identificada'));
+ if(loc)lines.push('📍 LOCAL: '+loc);
+ if(desc)lines.push('','📌 INFORMAÇÕES DO COMPROMISSO:',desc);
+ if(warning)lines.push('','⚠ '+warning);
+ return {ok:true,calendarOnly:true,mode:type,text:lines.join('\n')};
+}
 function render(id,data){
  const d=host(id);if(!d||!item(id))return;
  const partial=data.sources?.gestaoclick?.partial?'<div class="cr-agenda-missing">⚠ Consulta parcial ao GestãoClick. Revise os dados antes de copiar.</div>':'';
  const missing=Array.isArray(data.missing_fields)&&data.missing_fields.length?'<div class="cr-agenda-missing">⚠ Informação não localizada no GestãoClick: '+esc(data.missing_fields.join(', '))+'. Revise antes de enviar ao grupo.</div>':'';
- d.innerHTML='<div class="cr-agenda-detail-head"><b>Texto operacional pronto</b><span class="cr-agenda-source">'+(data.publicOperational?'Agenda • resumo público':'Agenda + GestãoClick')+' • '+esc(data.mode||'')+'</span></div><pre class="cr-agenda-textbox">'+esc(data.text||'')+'</pre>'+partial+missing+'<div class="cr-agenda-copybar"><button type="button" class="cr-agenda-copy" data-cr-agenda-copy="'+esc(id)+'">Copiar texto</button><button type="button" class="cr-agenda-refresh" data-cr-agenda-refresh="'+esc(id)+'">Atualizar dados</button><span class="cr-agenda-copy-ok" data-cr-agenda-copy-status></span></div>';
+ d.innerHTML='<div class="cr-agenda-detail-head"><b>Texto operacional pronto</b><span class="cr-agenda-source">'+(data.publicOperational?'Agenda • resumo público':data.calendarOnly?'Agenda • dados do compromisso':'Agenda + GestãoClick')+' • '+esc(data.mode||'')+'</span></div><pre class="cr-agenda-textbox">'+esc(data.text||'')+'</pre>'+partial+missing+'<div class="cr-agenda-copybar"><button type="button" class="cr-agenda-copy" data-cr-agenda-copy="'+esc(id)+'">Copiar texto</button><button type="button" class="cr-agenda-refresh" data-cr-agenda-refresh="'+esc(id)+'">Atualizar dados</button><span class="cr-agenda-copy-ok" data-cr-agenda-copy-status></span></div>';
 }
 async function generate(id,force=false){
  const token=syncSession(),it=item(id),d=host(id);if(!it||!d)return;
@@ -75,6 +91,10 @@ async function generate(id,force=false){
    CACHE.set(id,{key,at:Date.now(),data});if(OPEN.has(id))render(id,data);return;
  }
  if(INFLIGHT.has(id))return;
+ const flowText=[it.case,it.title,it.description].filter(Boolean).join(' ');
+ if(!it.case&&!/\b\d{1,7}\s*[-–/]\s*\d{2,4}\b/.test(flowText)){
+   const data=calendarText(it);CACHE.set(id,{key,at:Date.now(),data});if(OPEN.has(id))render(id,data);return;
+ }
  const request={};INFLIGHT.set(id,request);
  if(force)CACHE.delete(id);
  d.innerHTML='<div class="cr-agenda-load">Consultando o GestãoClick e montando o texto padrão…</div>';
@@ -94,7 +114,8 @@ async function generate(id,force=false){
    if(OPEN.has(id))render(id,data);
  }catch(e){
    if(!live(id,token)||key!==cacheKey(id)||INFLIGHT.get(id)!==request)return;
-   const target=host(id);if(target&&OPEN.has(id))target.innerHTML='<div class="cr-agenda-error"><b>Não foi possível gerar o texto agora.</b><br>'+esc(e?.name==='AbortError'?'Tempo de consulta esgotado.':e?.message||String(e))+'<div class="cr-agenda-copybar"><button type="button" class="cr-agenda-refresh" data-cr-agenda-refresh="'+esc(id)+'">Tentar novamente</button></div></div>';
+   const data=calendarText(it,'Complemento GestãoClick indisponível. Confira os dados e use Atualizar dados para tentar novamente.');
+   CACHE.set(id,{key,at:Date.now(),data});if(OPEN.has(id))render(id,data);
  }finally{clearTimeout(timer);if(INFLIGHT.get(id)===request)INFLIGHT.delete(id)}
 }
 async function copy(id){
@@ -118,7 +139,7 @@ function decorate(){
  const list=orderedItems(),rows=qa('#crAgendaRows .cr-agenda-row');
  rows.forEach((a,i)=>{
    const it=list[i];if(!it)return;
-   const id=String(it.id||it.case||[it.starts_at,it.title].join('|'));
+   const id=eventId(it);
    a.dataset.crAgendaId=id;
    let actions=q('.cr-agenda-actions',a);
    if(!actions){
