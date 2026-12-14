@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 from cr_history_delta_feasibility import SOURCE, SEED, fetch_inventory, command, evaluate, parse_inventory
@@ -170,6 +171,19 @@ def materialize_recovery_sample(entries, target):
     return 3
 
 
+def require_fresh_snapshot(run_id, now=None):
+    """Match the canonical weekly detector's bounded UTC age, not calendar date."""
+    if not re.fullmatch(r"\d{8}-\d{6}", run_id):
+        raise ValueError("Unsafe snapshot run ID")
+    source_time = datetime.strptime(run_id, "%Y%m%d-%H%M%S").replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc) if now is None else now
+    age_hours = (now - source_time).total_seconds() / 3600
+    if not (-4 <= age_hours <= 36):
+        print("CAS_SOURCE_AGE_OUTSIDE_CANONICAL_WINDOW", file=sys.stderr)
+        raise ValueError("Stale or future source snapshot; no archive written")
+    return age_hours
+
+
 def execute(mode, restore=None, pilot_seed=False):
     run_id, status = read_source_status()
     src = fetch_inventory(SOURCE)
@@ -208,14 +222,13 @@ def execute(mode, restore=None, pilot_seed=False):
         raise ValueError("Recovery directory mandatory for commit")
     if not re.fullmatch(r"\d{8}-\d{6}", run_id):
         raise ValueError("Unsafe manifest ID")
-    from datetime import datetime, timezone
     if pilot_seed:
         if (run_id != "20261011-060021" or missing
                 or len(entries) != len(seed)
                 or any(e["store"] != "seed" for e in entries)):
             raise ValueError("Seed-only pilot preconditions not fulfilled")
-    elif run_id[:8] != datetime.now(timezone.utc).strftime("%Y%m%d"):
-        raise ValueError("Stale source snapshot; no archive written")
+    else:
+        require_fresh_snapshot(run_id)
 
     present_manifests = inventory_manifest_files()
     if run_id + ".json" in present_manifests:
@@ -340,6 +353,19 @@ def selftest():
     # Same immutable source identity is safe to reprocess on a later day;
     # a changed manifest with the same run ID must still fail closed in execute().
     assert RUN_RX.search("RUN_ID: 20261017-060011") is not None
+    # Sunday weekly producer, delayed GitHub job after UTC midnight.
+    clock = datetime(2026, 12, 14, 0, 9, 37, tzinfo=timezone.utc)
+    assert 18 < require_fresh_snapshot("20261213-060000", clock) < 19
+    assert require_fresh_snapshot("20261212-120937", clock) == 36
+    assert require_fresh_snapshot("20261214-040937", clock) == -4
+    for invalid in ("20261212-120936", "20261214-040938", "20261231-000000"):
+        try:
+            require_fresh_snapshot(invalid, clock)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Out-of-window snapshot accepted")
+
     print("PASS: immutable CAS plan, independent manifest recovery, corruption fixtures")
 
 
