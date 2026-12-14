@@ -350,13 +350,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_TYPE: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
           REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$EVENT_TYPE" == "schedule" && "$(date -u +%u)" != "7" ]]; then
-            echo 'Trello export is weekly; CAS weekly on Sundays'
-            exit 0
+          # A delayed Sunday event may execute after UTC midnight.
+          # Validate the approved event, not the runner's current weekday.
+          if [[ "$EVENT_TYPE" != "schedule" || "$EVENT_SCHEDULE" != "47 8 * * 0" ]]; then
+            echo '::error::Unexpected trigger for weekly Trello export'
+            exit 2
           fi
           curl --fail --silent --show-error --retry 2 --connect-timeout 15 --max-time 35 \
             -X POST \
