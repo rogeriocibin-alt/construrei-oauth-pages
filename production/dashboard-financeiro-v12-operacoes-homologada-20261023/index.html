@@ -506,7 +506,7 @@ body{background:var(--v12-bg)}
 <button class="tab" data-t="fin">RESULTADOS E ACERTOS</button>
 <button class="tab" data-t="hist">INTELIGÊNCIA HISTÓRICA</button>
 <button class="tab" data-t="conc">AUDITORIA E SAÚDE</button>
-</div><div class="v12sub"><button class="chip" data-v12detail="cost">CUSTOS / PRESTADORES</button><button class="chip" data-v12detail="qual">SAÚDE DOS DADOS</button></div>
+</div><nav aria-label="Acesso rápido à gestão financeira V12" style="display:flex;flex-wrap:wrap;gap:8px;padding:12px 0"><button type="button" class="manualbtn primary" data-cr-fin-jump="agora|cr-cash-forecast">Previsão de caixa e mini-resumo</button><button type="button" class="manualbtn" data-cr-fin-jump="cora|cr-v12-year-coverage">Conciliação anual / capital histórico</button><button type="button" class="manualbtn" data-cr-fin-jump="fin|v12-capital-workspace">Capital de giro</button></nav><div class="v12sub"><button class="chip" data-v12detail="cost">CUSTOS / PRESTADORES</button><button class="chip" data-v12detail="qual">SAÚDE DOS DADOS</button></div>
 <section id="agora" class="section">
 <div id="v12-exec-cockpit" class="v12exec" aria-label="Visão executiva CONSTRU-REI">
  <header class="v12ex-head"><div><div class="v12ex-kicker">CONSTRU-REI · INTELIGÊNCIA FINANCEIRA</div><h2>Visão executiva</h2><p>Resultados das obras no Trello e saldo bancário autenticado na Cora, apresentados separadamente.</p></div><span id="v12ex-source">Aguardando dados autenticados</span></header>
@@ -3761,5 +3761,19 @@ if((sessionStorage.getItem("crv2")||"").length>=12)void load(false);
 })();
 
 </script>
-<script src="./cash-forecast.js"></script>
+<script src="./cash-forecast.js?v=20261219-r3"></script>
+<script>
+document.querySelectorAll('[data-cr-fin-jump]').forEach(function(button){
+ button.addEventListener('click',function(){
+ const [tab,id]=button.dataset.crFinJump.split('|');
+ document.querySelector('.tab[data-t="'+tab+'"]')?.click();
+ requestAnimationFrame(function(){
+ const target=document.getElementById(id);if(!target)return;
+ if(target.tagName==='DETAILS')target.open=true;
+ for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
+ target.scrollIntoView({behavior:'smooth',block:'start'});
+ });
+ });
+});
+</script>
 </body></html>
