@@ -5,3 +5,6 @@
 - Capital: explicitamente Débito/Crédito precede descrição e sinal; leitura de cartões máquina recalcula saldo a partir do bloco manual, alerta divergência do salvo. Writer existente permanece canônico.
 - Fora desta fase: transferência de custos ainda presentes na origem, transferência para/de capital com reversão de parcelas, conciliação de vínculos históricos sem referência, confirmação de carry-over antigo, homologação de primeira escrita com sessão diretora.
 - Validação: sintaxe de scripts e Edge, cenários sintéticos de cálculo e reclassificação, bloqueio e transição do journal em transação revertida, checagem de RLS e autorização sem sessão. Homologação do fluxo real requer autenticação e confirmação humana de destino.
+
+## Operação e rollback
+A consulta anual tem confirmação explícita para sincronizar o capital via serviço canônico; uma falha deve ser conferida no registro antes de nova tentativa. O endpoint de recuperação sem sessão retorna 401. O journal deve permanecer em caso de rollback; reverter a interface e restaurar versões anteriores dos serviços não reverte uma despesa já confirmada. O bloqueio por coincidência de valor/data é intencional: exige revisão manual, nunca excluir automaticamente. A aceitação funcional deve validar a primeira gravação real autenticada, com leitura posterior no Trello e no Supabase.
