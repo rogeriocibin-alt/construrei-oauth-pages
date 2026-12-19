@@ -1953,7 +1953,7 @@ document.querySelectorAll('[data-t="corapro"]').forEach(btn=>btn.addEventListene
 
 const load=document.getElementById("cr-ap-load"),results=document.getElementById("cr-ap-results"),status=document.getElementById("cr-ap-status"),search=document.getElementById("cr-ap-search"),type=document.getElementById("cr-ap-type"),start=document.getElementById("cr-ap-start"),end=document.getElementById("cr-ap-end");
 const today=new Date(),fmt=x=>x.toISOString().slice(0,10);end.value=fmt(today);start.value=fmt(new Date(today.getTime()-14*86400000));
-let movements=[],shown=12,selected=null;
+let movements=[],shown=12,selected=null,bankCoverage="";
 const stateFilter=document.getElementById("cr-ap-state"),bankStatuses=new Map();
 const statusUrl="https://yspuaamokjbrosytqjpg.supabase.co/functions/v1/cr-cora-aprovisionamento-v12-candidate-20261023?action=bank-status";
 let statusBusy=false,statusFailed=false;
@@ -2352,6 +2352,7 @@ splitCommitButton.addEventListener("click",async()=>{
 });
 
 function renderRows(){
+window.dispatchEvent(new CustomEvent("cr:v12:bank-coverage",{detail:{complete:!statusBusy&&!statusFailed&&!!bankCoverage&&movements.every(m=>bankStatuses.has(m.source_id)),coverage:bankCoverage,rows:movements.map(m=>({date:String(m.occurred_at||"").slice(0,10),description:String(m.description||"").slice(0,180),amount_cents:Number(m.amount_centavos),direction:bankDirection(m),ledger:bankStatuses.get(m.source_id)||{state:"PENDENTE"}}))}}));
 results.replaceChildren();const q=search.value.toLowerCase(),filter=type.value;
 const rows=movements.filter(m=>{
  const id=String(m.source_id??m.id??m.transaction_id??m.external_id??"");
@@ -2567,9 +2568,9 @@ const response=await fetch(url,{headers:{"x-cr-session":token},cache:"no-store",
 if(!response.ok||!data.ok||data.source!=="CORA_CACHE")throw Error(data.error||"Fonte oficial não confirmada");
 if(!Array.isArray(data.movements))throw Error("Extrato oficial sem lista de movimentações; nunca usar dados simulados");
 movements=data.movements.filter(m=>m&&typeof m.source_id==="string"&&m.source_id.trim()&&Number.isSafeInteger(Number(m.amount_centavos))&&Number(m.amount_centavos)>0);
- bankStatuses.clear();statusFailed=false;shown=12;
+ bankCoverage=start.value+" a "+end.value;bankStatuses.clear();statusFailed=false;shown=12;
  await refreshBankStatus()
-}catch(e){status.textContent="Não foi possível consultar: "+e.message+". Nenhum lançamento realizado."}finally{load.disabled=false}});
+}catch(e){bankCoverage="";window.dispatchEvent(new CustomEvent("cr:v12:bank-coverage",{detail:{complete:false}}));status.textContent="Não foi possível consultar: "+e.message+". Nenhum lançamento realizado."}finally{load.disabled=false}});
 select("bank");
 if(sessionStorage.getItem("crv2"))load.click();
 }
@@ -3729,4 +3730,5 @@ if((sessionStorage.getItem("crv2")||"").length>=12)void load(false);
 })();
 
 </script>
+<script src="./cash-forecast.js"></script>
 </body></html>
