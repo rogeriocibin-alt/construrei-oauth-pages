@@ -4,12 +4,18 @@ on:
     paths:
       - 'supabase/functions/cr-finance-v12-postcommit-sync/**'
       - 'scripts/v12-finance-postcommit-test.cjs'
+      - 'scripts/v12-finance-manual-integrity-test.mjs'
+      - 'supabase/functions/cr-finance-v12-safe-trello-candidate-20261021/**'
+      - 'production/dashboard-financeiro-v12-operacoes-homologada-20261023/index.html'
       - '.github/workflows/v12-finance-postcommit-test.yml'
   push:
     branches: [main]
     paths:
       - 'supabase/functions/cr-finance-v12-postcommit-sync/**'
       - 'scripts/v12-finance-postcommit-test.cjs'
+      - 'scripts/v12-finance-manual-integrity-test.mjs'
+      - 'supabase/functions/cr-finance-v12-safe-trello-candidate-20261021/**'
+      - 'production/dashboard-financeiro-v12-operacoes-homologada-20261023/index.html'
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,3 +29,5 @@ jobs:
           node-version: '22'
       - name: Validate financial arithmetic and protections
         run: node scripts/v12-finance-postcommit-test.cjs
+      - name: Validate manual-entry recovery with isolated fixtures
+        run: node --experimental-strip-types scripts/v12-finance-manual-integrity-test.mjs

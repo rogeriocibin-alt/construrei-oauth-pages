@@ -962,7 +962,12 @@ function manualFriendlyError(error){
   INVALID_DATE:"Informe uma data válida antes de continuar.",
   INVALID_DIRECTION:"Selecione entrada ou saída.",
   INVALID_OPERATION_ID:"Identificador de operação inválido; use Limpar para começar uma operação nova.",
-  OPERATION_ID_CONFLICT:"Esta operação mudou depois de ser registrada. Consulte o status antes de qualquer tentativa."
+  OPERATION_ID_CONFLICT:"Esta operação mudou depois de ser registrada. Consulte o status do lançamento anterior antes de iniciar outro.",
+   DUPLICATE_ECONOMIC_EVENT_OR_CARD_LOCKED:"Já existe lançamento equivalente ou uma gravação pendente nesta obra. Consulte o status e o cartão; não repita o lançamento.",
+   OPERATION_NOT_RETRYABLE:"Existe uma operação pendente de conferência. Consulte o status; não repita o custo.",
+   REVIEW_REQUIRED:"O Trello pode ter recebido o lançamento. Consulte a confirmação antes de repetir.",
+   LEDGER_OR_VERIFICATION_UNAVAILABLE:"Não foi possível consultar o registro ou verificar o Trello. Tente consultar o status mais tarde.",
+   TRELLO_VERIFICATION_UNAVAILABLE:"Registro encontrado, mas a confirmação no Trello está temporariamente indisponível."
  };
  return labels[code]||raw;
 }
@@ -996,6 +1001,15 @@ function manualValidateFields(){
  }
  return true;
 }
+function manualConfirmed(r,p){
+ const t=r.target||S.manualPreview?.target||{},url=r.trello_url||t.trello_url;
+ manualMsg('<b>LANÇADO COM SUCESSO NO TRELLO.</b><br>Obra '+esc(t.case||p.case||"")+' · '+(r.duplicate?"Lançamento já existente e conferido; nenhuma duplicação.":"Registro confirmado no cartão; saldo Cora preservado.")+(url?'<br><a class="trellobtn" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">ABRIR CARD NO TRELLO ↗</a>':""),"ok");
+ manualUpdateCloseButton();
+ if(typeof refresh==="function")refresh(false).catch(()=>{});
+ S.manualLastPayload=p;
+ if(S.manualBankMovement)window.dispatchEvent(new CustomEvent("cr:ap:confirmed",{detail:{source_id:S.manualBankMovement.id,operation_id:S.manualBankMovement.operationId}}));
+ S.manualBankMovement=null;S.manualPreview=null;S.manualPreviewPayload=null;S.manualOp=null;document.getElementById("mc_commit").disabled=true;
+}
 async function manualPreview(){
  document.getElementById("mc_commit").disabled=true;
  S.manualPreview=null;S.manualPreviewPayload=null;
@@ -1006,15 +1020,38 @@ async function manualPreview(){
  if(!manualValidateFields())return;
  manualMsg("Campos conferidos. Consultando o cartão no Trello; nenhuma gravação será feita...");
  try{
-  const p=manualPayload(),r=await v12ProtectedWrite("preview",p);S.manualPreview=r;S.manualPreviewPayload=JSON.stringify(p);const t=r.target||{};manualMsg('<b>PRÉ-VISUALIZAÇÃO OK</b><br>Obra: <b>'+esc(t.case)+'</b> · Lista: '+esc(t.list)+'<br>Card: '+esc(t.card_name)+'<br><br><code>'+esc(t.line)+'</code><br><br>Nada foi gravado ainda.',"ok");document.getElementById("mc_commit").disabled=false;document.getElementById("mc_close").disabled=true}catch(e){S.manualPreview=null;S.manualPreviewPayload=null;manualMsg('<b>Não foi possível validar.</b><br>'+esc(manualFriendlyError(e)),"err")}}
-async function manualCommit(){if(!S.manualPreview){manualMsg("Faça a pré-visualização antes de lançar.","err");return}const b=document.getElementById("mc_commit");b.disabled=true;manualMsg("Gravando no Trello por API...");try{if(document.getElementById("mc_category").value==="NF"&&!S.manualBankMovement){const c=manualNfAmount();if(!S.manualNf||c.tax!==S.manualNf.tax||c.gross!==S.manualNf.gross)throw Error("Base NF alterada: valide novamente.");}const p=manualPayload();S.manualLastPayload=p;if(JSON.stringify(p)!==S.manualPreviewPayload)throw Error("Os dados mudaram apos a previa. Valide novamente antes de lancar.");const r=await v12ProtectedWrite("commit",p);const t=r.target||S.manualPreview.target||{};manualMsg('<b>LANÇADO COM SUCESSO NO TRELLO.</b><br>Obra '+esc(t.case||"")+' · '+(r.duplicate?"operação já existia, sem duplicar.":"registro confirmado no card do Trello; saldo Cora preservado.")+(t.trello_url?'<br><a class="trellobtn" target="_blank" href="'+t.trello_url+'">ABRIR CARD NO TRELLO ↗</a>':""),"ok");manualUpdateCloseButton();if(typeof refresh==="function")refresh(false).catch(()=>{});S.manualLastPayload=p;if(S.manualBankMovement)window.dispatchEvent(new CustomEvent("cr:ap:confirmed",{detail:{source_id:S.manualBankMovement.id,operation_id:S.manualBankMovement.operationId}}));S.manualBankMovement=null;S.manualPreview=null;S.manualPreviewPayload=null;S.manualOp=null}catch(e){manualMsg('<b>Falha ao lançar.</b><br>'+esc(e?.message||"Não reenvie automaticamente. Verifique o cartão e o estado da operação antes de tentar novamente.")+"<br><b>Reenvio bloqueado: consulte o registro e o cartão antes de uma nova prévia.</b>","err");b.disabled=true}}
+  const p=manualPayload(),r=await v12ProtectedWrite("preview",p);if(!S.manualBankMovement&&r.status==="COMMITTED"&&r.committed===true){manualConfirmed(r,p);return}S.manualPreview=r;S.manualPreviewPayload=JSON.stringify(p);const t=r.target||{};if(r.recovery){manualMsg('<b>LANÇAMENTO JÁ EXISTE NO TRELLO.</b><br>Confirme para regularizar somente o registro de controle; não será inserido outro custo.',"ok");document.getElementById("mc_commit").disabled=false;document.getElementById("mc_close").disabled=true;return}manualMsg('<b>PRÉ-VISUALIZAÇÃO OK</b><br>Obra: <b>'+esc(t.case)+'</b> · Lista: '+esc(t.list)+'<br>Card: '+esc(t.card_name)+'<br><br><code>'+esc(t.line)+'</code><br><br>Nada foi gravado ainda.',"ok");document.getElementById("mc_commit").disabled=false;document.getElementById("mc_close").disabled=true}catch(e){S.manualPreview=null;S.manualPreviewPayload=null;manualMsg('<b>Não foi possível validar.</b><br>'+esc(manualFriendlyError(e)),"err")}}
+async function manualCommit(){
+ if(!S.manualPreview){manualMsg("Faça a pré-visualização antes de lançar.","err");return}
+ const b=document.getElementById("mc_commit");if(b.disabled)return;
+ b.disabled=true;manualMsg("Gravando no Trello por API...");
+ let sent=null;
+ try{
+  if(document.getElementById("mc_category").value==="NF"&&!S.manualBankMovement){const c=manualNfAmount();if(!S.manualNf||c.tax!==S.manualNf.tax||c.gross!==S.manualNf.gross)throw Error("Base NF alterada: valide novamente.");}
+  const p=manualPayload();if(JSON.stringify(p)!==S.manualPreviewPayload)throw Error("Os dados mudaram apos a previa. Valide novamente antes de lancar.");
+  S.manualLastPayload=p;sent=p;
+  const r=await v12ProtectedWrite("commit",p);manualConfirmed(r,p);
+ }catch(e){
+  // Query the persistent record after an ambiguous acknowledgement, never repeat the financial write.
+  if(sent&&!S.manualBankMovement){
+   manualMsg("Confirmação indisponível. Consultando o registro e o Trello, sem reenviar...");
+   try{
+    const r=await v12ProtectedWrite("status",sent);
+    if(r.status==="COMMITTED"&&r.committed===true){manualConfirmed(r,sent);return}
+    if(r.recoverable===true){manualMsg("<b>Movimento encontrado no Trello.</b><br>Faça uma nova prévia sem alterar os campos e confirme apenas a regularização do registro. Nenhum custo será duplicado.","err");return}
+   }catch{}
+  }
+  manualMsg('<b>Falha ao lançar.</b><br>'+esc(manualFriendlyError(e))+"<br><b>Reenvio bloqueado: consulte o registro e o cartão antes de uma nova prévia.</b>","err");b.disabled=true;
+ }
+}
 async function manualCheckStatus(){
  manualMsg("Consultando registro persistente no Supabase...");
  try{
-  const payload=S.manualLastPayload||manualPayload();
-  const r=await v12ProtectedWrite("status",payload);
-  const status=String(r.status||"DESCONHECIDO");
-  const explanatory=status==="COMMITTED"?"Gravação confirmada no Trello.":status==="REVIEW_REQUIRED"?"Operação exige conferência antes de qualquer repetição.":status==="PENDING"?"Processamento pendente; não reenvie.":"Estado registrado.";
+  const payload=S.manualLastPayload||manualPayload(),r=await v12ProtectedWrite("status",payload),status=String(r.status||"DESCONHECIDO");
+  if(!S.manualBankMovement&&!/^CORA_[0-9a-f]{64}$/.test(String(payload.operation_id||""))&&status==="COMMITTED"&&r.committed===true){
+   manualConfirmed(r,payload);return;
+  }
+  const explanatory=r.recoverable===true?"Movimento localizado no Trello. Faça uma nova prévia com os mesmos dados e confirme apenas a regularização do registro.":status==="COMMITTED"?"Gravação confirmada no Trello.":status==="REVIEW_REQUIRED"?"Operação exige conferência antes de qualquer repetição.":status==="PENDING"?"Processamento pendente; não reenvie.":"Estado registrado.";
   const link=r.trello_url?'<br><a class="trellobtn" target="_blank" rel="noopener noreferrer" href="'+esc(r.trello_url)+'">ABRIR CARD NO TRELLO ↗</a>':"";
   manualMsg('<b>STATUS: '+esc(status)+'</b><br>'+esc(explanatory)+link,status==="COMMITTED"?"ok":"err");
  }catch(e){manualMsg("Consulta: "+esc(manualFriendlyError(e))+". Não foi possível comprovar se houve gravação. Confira o Trello antes de qualquer repetição.", "err")}
